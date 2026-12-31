@@ -1,6 +1,6 @@
 [versions]
-agp = "9.5.2"
-kotlin = "2.4.21"
+agp = "9.5.3"
+kotlin = "2.5.0"
 
 app-version = "1.9.9"
 android-compileSdk = "37"
@@ -8,10 +8,10 @@ android-compileSdkMinor = "2"
 android-minSdk = "31"
 android-targetSdk = "37"
 
-coreKtx = "1.19.1"
+coreKtx = "1.20.0"
 lifecycleRuntimeKtx = "2.11.1"
-activityCompose = "1.13.0"
-composeBom = "2026.11.01"
+activityCompose = "1.13.1"
+composeBom = "2026.12.00"
 material-icons = "1.7.8"
 koin = "4.2.2"
 palette = "1.1.0"
