@@ -179,7 +179,6 @@ class NotificationHelper(private val context: Context) {
         hideOverlayAndIconSpeedSuffix: Boolean,
         hideLiveUpdateSpeedSuffix: Boolean
     ): NotificationRenderState {
-        var shouldLiveUpdate = isLiveUpdate
         val normalizedIconMode = if (iconMode in 0..2) iconMode else 0
         val iconSpeed = when (normalizedIconMode) {
             1 -> speed.uploadSpeed
@@ -197,21 +196,6 @@ class NotificationHelper(private val context: Context) {
                 useCustomColor = useCustomColor,
                 color = color
             )
-        }
-
-        if (iconSpeed < threshold) {
-            if (lowTrafficMode == 0) {
-                val localizedContext = AppLocaleManager.localizedContext(context)
-                return NotificationRenderState(
-                    mode = "threshold-static",
-                    contentText = localizedContext.getString(R.string.notification_content_text_monitoring),
-                    rateUnit = rateUnit,
-                    iconMode = normalizedIconMode,
-                    useCustomColor = useCustomColor,
-                    color = color
-                )
-            }
-            shouldLiveUpdate = false
         }
 
         val upText = "$textUp${
@@ -236,7 +220,19 @@ class NotificationHelper(private val context: Context) {
             else -> if (upFirst) "$upText  $downText" else "$downText  $upText"
         }
 
-        if (shouldLiveUpdate) {
+        val belowThreshold = iconSpeed < threshold
+        if (belowThreshold && lowTrafficMode == 0) {
+            return NotificationRenderState(
+                mode = "threshold-static",
+                contentText = contentText,
+                rateUnit = rateUnit,
+                iconMode = normalizedIconMode,
+                useCustomColor = useCustomColor,
+                color = color
+            )
+        }
+
+        if (isLiveUpdate && !belowThreshold) {
             return NotificationRenderState(
                 mode = "live-update",
                 contentText = contentText,

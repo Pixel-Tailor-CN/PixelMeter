@@ -21,10 +21,12 @@ Notification drawer content is configured independently: Upload and download, Up
 
 ## 3. Low-Traffic Mode
 
-When the speed selected by Status bar icon is below `key_notification_threshold` (Total, Upload, or Download respectively):
+The threshold applies only to the status bar. While the selected speed (Total, Upload, or Download) is below `key_notification_threshold`, Pixel Meter suppresses Live Update in both modes.
 
-- Static mode uses the application icon and monitoring text.
-- Dynamic mode continues to show a low-speed value without Live Update.
+- Static mode shows the static app icon (`ic_speed`) in the status bar.
+- Dynamic mode shows the selected speed as a bitmap icon.
+
+In both modes, the notification drawer continues to show real-time speed using the configured display mode, prefixes, order, and units.
 
 A threshold of zero disables low-traffic handling.
 
