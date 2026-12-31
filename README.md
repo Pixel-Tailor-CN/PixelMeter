@@ -21,7 +21,7 @@
 
 Pixel Meter is a lightweight network speed monitor designed for Google Pixel and native or near-stock Android devices.
 
-Many speed monitors count traffic from both the physical network interface and the VPN virtual network, which can make the displayed speed approximately twice the real value. Pixel Meter uses `ConnectivityManager.NetworkCallback` to identify Wi-Fi, cellular and Ethernet networks, excludes networks with `TRANSPORT_VPN`, and reads per-interface counters through `TrafficStats`.
+Counting both a VPN tunnel and its underlying connection can nearly double the displayed speed. Pixel Meter combines Android's mobile totals with per-interface Wi-Fi and Ethernet counters from `TrafficStats`. It uses `ConnectivityManager.NetworkCallback` to identify those interfaces and excludes networks with `TRANSPORT_VPN` or `TRANSPORT_CELLULAR` from per-interface reads.
 
 No fixed `tun0` blacklist, Root access or Shizuku service is required.
 
@@ -36,7 +36,7 @@ No fixed `tun0` blacklist, Root access or Shizuku service is required.
 
 ## Features
 
-- **Accurate physical-interface statistics**: Excludes VPN transports and reads Wi-Fi, cellular and Ethernet counters directly.
+- **Traffic counting** combines system mobile totals with one reading per distinct Wi-Fi or Ethernet interface.
 - **First-launch setup wizard**: Choose notification speed, Android 16+ Live Update and the floating window with only the required permissions.
 - **Global rate units**: Display speeds as bytes/s or decimal SI bits/s across the app.
 - **Notification speed display**:

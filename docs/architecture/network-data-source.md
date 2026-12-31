@@ -1,49 +1,41 @@
 # Network Data Source
 
-## 1. Goal
+## 1. Scope
 
-Pixel Meter must count only physical-link traffic while a VPN is active, preventing the same bytes from being counted on both physical and virtual interfaces.
+Pixel Meter adds Android's mobile traffic totals to the byte counts of distinct Wi-Fi and Ethernet interfaces. It filters out VPN tunnels and, on Android 15 and later, local hotspot interfaces to avoid counting the same traffic twice.
 
 ## 2. Network Detection
 
-`SpeedDataSource` registers a `ConnectivityManager.NetworkCallback` for these transports:
+`SpeedDataSource` registers a `ConnectivityManager.NetworkCallback` for `TRANSPORT_WIFI` and `TRANSPORT_ETHERNET`. It caches the `NetworkCapabilities` and `LinkProperties` supplied by `onCapabilitiesChanged` and `onLinkPropertiesChanged`. Synchronous lookups during callbacks can return stale or null results.
 
-- `TRANSPORT_WIFI`
-- `TRANSPORT_CELLULAR`
-- `TRANSPORT_ETHERNET`
+A network qualifies for per-interface reads when all of these conditions hold.
 
-`onCapabilitiesChanged` and `onLinkPropertiesChanged` cache the `NetworkCapabilities` and `LinkProperties` supplied directly by the callbacks. They do not synchronously call `getNetworkCapabilities()` or `getLinkProperties()`, avoiding stale or null callback-time lookup results.
+1. Both callbacks have supplied data and `LinkProperties.interfaceName` is nonempty.
+2. The network advertises Wi-Fi or Ethernet and neither `TRANSPORT_VPN` nor `TRANSPORT_CELLULAR`.
+3. On Android 15 (API 35) and later, a network with [`NET_CAPABILITY_LOCAL_NETWORK`](https://developer.android.com/reference/android/net/NetworkCapabilities#NET_CAPABILITY_LOCAL_NETWORK) also has `NET_CAPABILITY_WIFI_P2P`. This skips hotspot downstreams while retaining eligible Wi-Fi Direct networks.
 
-A network is added to the interface cache only when:
+Each callback reevaluates eligibility and removes stale entries. `onLost` clears both the interface entry and the cached callback data for that network.
 
-1. Both capabilities and link properties are available.
-2. The capabilities do not contain `TRANSPORT_VPN`.
-3. At least one supported physical transport is present.
-4. `LinkProperties.interfaceName` is not null.
-5. The `Network` and interface name can be stored in `ConcurrentHashMap<Network, String>`.
+## 3. VPN Filtering
 
-`onLost` removes the Network, its interface entry, and its cached callback parameters.
-
-## 3. Why There Is No Interface-Name Blacklist
-
-VPN interface names vary by implementation and device. Names such as `tun0` are not reliable identifiers. Filtering by `TRANSPORT_VPN` follows Android's network model and avoids maintaining incomplete device-specific rules.
+VPN interface names vary by device and implementation. Filtering by `TRANSPORT_VPN` avoids an unreliable blacklist of names such as `tun0`. Android classifies mobile traffic. When a network advertises both VPN and cellular transports, AOSP [gives VPN priority](https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/heads/main/staticlibs/framework/com/android/net/module/util/NetworkCapabilitiesUtils.java) when selecting the transport for network statistics.
 
 ## 4. Traffic Counters
 
-For each cached physical interface, the data source reads:
+Each sample reads [`TrafficStats.getMobileRxBytes()`](https://developer.android.com/reference/android/net/TrafficStats#getMobileRxBytes()) and `TrafficStats.getMobileTxBytes()` once, even without a cellular callback. Android's [mobile interface set](https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/heads/main/service-t/src/com/android/server/net/NetworkStatsService.java) can include a separate tethering upstream (DUN) or a stacked 464XLAT interface that the primary cellular interface name alone would miss. Adding cellular interface counters separately would duplicate traffic.
+
+For each distinct Wi-Fi or Ethernet interface name in the cache, the data source reads both counters.
 
 ```kotlin
 TrafficStats.getRxBytes(interfaceName)
 TrafficStats.getTxBytes(interfaceName)
 ```
 
-`TrafficStats.UNSUPPORTED` is ignored. Values from all valid physical interfaces are summed before being returned to the Repository.
-
-The sampling loop reads cached interface names directly and does not query `ConnectivityManager` for every sample.
+Each `TrafficStats.UNSUPPORTED` result contributes zero independently, preserving the other direction and all other counters. The data source returns separate RX and TX totals to the Repository. Sampling requires no additional `ConnectivityManager` queries.
 
 ## 5. Speed Calculation
 
-`NetworkRepository` calculates speed from adjacent samples:
+`NetworkRepository` calculates bytes per second from consecutive successful samples with a positive elapsed time.
 
 ```text
 downloadSpeed = max((currentRx - previousRx) × 1000 / elapsedMs, 0)
@@ -52,27 +44,22 @@ uploadSpeed   = max((currentTx - previousTx) × 1000 / elapsedMs, 0)
 
 Sampling durations and loop timing use `SystemClock.elapsedRealtime()`, a monotonic clock unaffected by wall-clock corrections.
 
-The first sample establishes a baseline. Negative deltas caused by counter resets, network changes, or interface resets are clamped to zero.
+The first sample establishes a baseline. Negative deltas caused by counter resets, network changes, or interface recreation are clamped to zero.
 
 ## 6. Concurrency and Threads
 
-- Interface and callback-parameter caches use `ConcurrentHashMap`.
-- Per-interface reads run concurrently in coroutines.
-- `TrafficStats` calls use `Dispatchers.IO`.
-- Aggregation and speed calculation run on a background Dispatcher.
+- The callback stores interface names and callback data in `ConcurrentHashMap` instances.
+- Per-interface reads run concurrently with mobile counter reads on `Dispatchers.IO`. The data source sums the results by direction after the reads complete.
+- The Repository calculates speeds on `Dispatchers.Default`.
 
-## 7. Validation Scenarios
+## 7. Pixel Validation
 
-Validate changes to this path on a Pixel device with:
+- Test Wi-Fi, cellular, and Ethernet individually, then with multiple networks active. Disconnect and reconnect each available network.
+- Repeat the same download with the VPN disabled and enabled. Check that enabling the VPN does not nearly double the reported speed.
+- Keep the Pixel screen on. Download on the phone first, then download continuously on a hotspot client alone. Divide the client's downloaded bytes by the elapsed seconds and compare the result with the phone's average download speed in bytes per second over the same interval. Include separate DUN and 464XLAT configurations where available.
 
-- Wi-Fi only.
-- Cellular only.
-- Ethernet, where available.
-- A VPN enabled and disabled.
-- Multiple simultaneous networks.
-- Network disconnection and reconnection.
-- No near-doubling of reported speed after enabling a VPN.
+## 8. Known Limitations
 
-## 8. Known Limitation
+AOSP [polls eBPF tethering statistics periodically](https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/heads/main/Tethering/src/com/android/networkstack/tethering/BpfCoordinator.java). Offloaded traffic may appear in batches, so readings can stay flat briefly and then jump. Shortening the sampling interval cannot recover traffic Android omits from its mobile counters.
 
-A network switch or physical-interface recreation can cause two adjacent samples to refer to counters from different interface lifetimes, producing a transient one-sample speed spike. Pixel Meter intentionally avoids network-generation tracking or a dedicated baseline-reset protocol to keep the real-time data path simple. The transient spike is treated as a known limitation.
+A network switch or interface recreation can change which counters contribute to adjacent samples. Pixel Meter tracks a single aggregate baseline per direction across interfaces, so a change can produce a one-sample speed spike.

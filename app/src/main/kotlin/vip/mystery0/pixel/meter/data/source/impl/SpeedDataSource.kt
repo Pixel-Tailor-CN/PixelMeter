@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.TrafficStats
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -46,10 +47,9 @@ class SpeedDataSource(
     }
 
     init {
-        // Listen for supported physical transports and filter them again in updateNetwork.
+        // Android aggregates mobile traffic. Track only networks that need per-interface reads.
         val request = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-            .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
             .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
             .build()
         connectivityManager.registerNetworkCallback(request, networkCallback)
@@ -57,64 +57,51 @@ class SpeedDataSource(
 
     private fun updateNetwork(network: Network) {
         val caps = networkCapabilities[network]
-        val props = linkProperties[network]
-        if (caps == null || props == null) {
+        val ifaceName = linkProperties[network]?.interfaceName
+        if (caps == null || ifaceName.isNullOrEmpty() || !caps.shouldCountByInterface()) {
             validInterfaces.remove(network)
             return
         }
-
-        // Ignore VPN transports to avoid counting the virtual interface in addition to the
-        // underlying physical link.
-        val isVpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-        if (isVpn) {
-            validInterfaces.remove(network)
-            return
-        }
-
-        // The request already filters transports, but capabilities may change after registration.
-        val isPhysical = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-
-        if (isPhysical) {
-            val ifaceName = props.interfaceName
-            if (!ifaceName.isNullOrEmpty()) {
-                validInterfaces[network] = ifaceName
-            }
-        } else {
-            validInterfaces.remove(network)
-        }
+        validInterfaces[network] = ifaceName
     }
 
-    override suspend fun getTrafficData(): NetworkTrafficData = withContext(Dispatchers.Default) {
-        var totalRx = 0L
-        var totalTx = 0L
+    private fun NetworkCapabilities.shouldCountByInterface(): Boolean {
+        // Multi-transport networks can also advertise VPN or cellular connectivity.
+        if (hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+            hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+        ) return false
 
-        // Read cached interface names directly without querying ConnectivityManager in the
-        // sampling loop.
-        val trafficDataList = validInterfaces.values.map { ifaceName ->
+        // On Android 15+, skip local networks such as hotspot downstreams but keep Wi-Fi Direct.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+            hasCapability(NetworkCapabilities.NET_CAPABILITY_LOCAL_NETWORK) &&
+            !hasCapability(NetworkCapabilities.NET_CAPABILITY_WIFI_P2P)
+        ) return false
+
+        return hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+
+    override suspend fun getTrafficData(): NetworkTrafficData = withContext(Dispatchers.IO) {
+        val interfaceReads = validInterfaces.values.distinct().map { ifaceName ->
             async {
-                var currentRx = 0L
-                var currentTx = 0L
-
-                val rx = withContext(Dispatchers.IO) { TrafficStats.getRxBytes(ifaceName) }
-                val tx = withContext(Dispatchers.IO) { TrafficStats.getTxBytes(ifaceName) }
-
-                if (rx != TrafficStats.UNSUPPORTED.toLong()) {
-                    currentRx += rx
-                }
-                if (tx != TrafficStats.UNSUPPORTED.toLong()) {
-                    currentTx += tx
-                }
-                NetworkTrafficData(currentRx, currentTx)
+                NetworkTrafficData(
+                    TrafficStats.getRxBytes(ifaceName).orZeroIfUnsupported(),
+                    TrafficStats.getTxBytes(ifaceName).orZeroIfUnsupported(),
+                )
             }
-        }.awaitAll()
+        }
 
-        trafficDataList.forEach {
+        // Mobile totals can include separate DUN or stacked 464XLAT interfaces outside our callback.
+        var totalRx = TrafficStats.getMobileRxBytes().orZeroIfUnsupported()
+        var totalTx = TrafficStats.getMobileTxBytes().orZeroIfUnsupported()
+        interfaceReads.awaitAll().forEach {
             totalRx += it.rxBytes
             totalTx += it.txBytes
         }
 
-        return@withContext NetworkTrafficData(totalRx, totalTx)
+        NetworkTrafficData(totalRx, totalTx)
     }
+
+    private fun Long.orZeroIfUnsupported(): Long =
+        if (this == TrafficStats.UNSUPPORTED.toLong()) 0L else this
 }

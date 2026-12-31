@@ -21,7 +21,7 @@
 
 Pixel Meter 是一款面向 Google Pixel 和原生/类原生 Android 设备的轻量级实时网速监控应用。
 
-传统网速工具在 VPN 场景下可能同时统计物理网络接口和 VPN 虚拟网络，导致显示速度接近实际值的两倍。Pixel Meter 使用 `ConnectivityManager.NetworkCallback` 识别 Wi-Fi、蜂窝网络和以太网，通过 `TRANSPORT_VPN` 排除 VPN 网络，再使用 `TrafficStats` 读取物理接口计数器。
+同时统计 VPN 隧道和底层连接的流量，可能让显示的网速接近实际值的两倍。Pixel Meter 使用 `TrafficStats` 读取系统汇总的移动流量和各 Wi-Fi、以太网接口的流量。应用通过 `ConnectivityManager.NetworkCallback` 识别这些接口，按接口统计时排除带有 `TRANSPORT_VPN` 或 `TRANSPORT_CELLULAR` 的网络。
 
 整个过程不依赖固定的 `tun0` 黑名单，也不需要 Root 或 Shizuku。
 
@@ -36,7 +36,7 @@ Pixel Meter 是一款面向 Google Pixel 和原生/类原生 Android 设备的�
 
 ## 核心功能
 
-- **精准物理接口统计**：排除 VPN Transport，直接读取 Wi-Fi、蜂窝网络和以太网接口流量。
+- **流量统计**将系统汇总的移动流量与按接口名去重后的 Wi-Fi、以太网流量相加。
 - **首次设置向导**：分步选择通知网速、Android 16+ Live Update 和悬浮窗，只申请所选功能需要的权限。
 - **全局速率单位**：在整个应用中以 bytes/s 或十进制 SI bits/s 显示速度。
 - **通知栏网速**：

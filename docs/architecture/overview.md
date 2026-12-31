@@ -43,12 +43,12 @@ Compose UI
 
 ## 3. Real-Time Speed Data Flow
 
-1. `SpeedDataSource` uses `NetworkCallback` to cache physical networks and their interface names.
+1. `SpeedDataSource` caches Wi-Fi and Ethernet interface names via `NetworkCallback` and reads system-wide mobile totals from `TrafficStats`.
 2. `NetworkRepository` calls `getTrafficData()` at the user-selected sampling interval.
 3. The Repository calculates upload and download speeds from byte-counter and time deltas.
-4. Results are published through `StateFlow<NetSpeedData>`.
-5. `NetworkMonitorService` collects the speed state to update notifications, Live Update, and the Overlay.
-6. The main screen observes the same StateFlow to display current values.
+4. The Repository publishes each sample through `speedSamples` and the latest speed through `netSpeed`.
+5. `NetworkMonitorService` collects the `speedSamples` SharedFlow to update notifications, Live Update, and the Overlay.
+6. The main screen observes the `netSpeed` StateFlow to display current values.
 
 ## 4. Settings Data Flow
 
@@ -61,7 +61,7 @@ Compose UI
 
 ### SpeedDataSource
 
-Identifies networks and reads per-interface byte counters. It does not calculate speed deltas or handle UI and persistence.
+Combines Android's mobile byte totals with counters for each distinct Wi-Fi and Ethernet interface. `NetworkRepository` calculates speeds from these totals. See [Network Data Source](network-data-source.md).
 
 ### NetworkRepository
 
