@@ -1,15 +1,13 @@
-【新增】
-· 在常规设置中选择应用语言，也可跟随系统语言。
-· 可隐藏悬浮窗和普通通知小图标中的 /s 后缀。Live Update 状态栏胶囊有独立开关。
-
 【优化】
-· 点按首页的悬浮窗或通知卡片即可进入对应设置，右侧开关可直接启停该功能。
-· 设置按用途分组，目录直接显示采样间隔、通知和悬浮窗状态。侧滑返回时可预览设置目录。
+· 低流量模式的网速通知阈值现在仅控制状态栏显示，下拉通知始终显示实时网速。
 
-【Added】
-· Choose an app language in General Settings or follow the system language.
-· Hide /s in the floating window and standard notification icon. The Live Update chip has its own toggle.
+【修复】
+· 改用系统汇总的移动流量计数器并在 Android 15+ 跳过热点下游接口，改善热点（含独立 DUN/464XLAT）漏计问题并避免重复统计。
+· 修复悬浮窗初始化重入竞态并增强网速采样循环的异常恢复，减少弱网切换时悬浮窗数值卡住的情况。
 
 【Improved】
-· On the home screen, tap the floating window or notification card for settings, or use its switch to toggle it.
-· Settings are grouped by task. The list shows the sampling interval and feature status. Swipe back to preview it.
+· The low-traffic notification threshold now applies only to the status bar; the notification drawer always shows real-time speed.
+
+【Fixed】
+· Use Android's aggregated mobile traffic counters and skip Android 15+ local hotspot downstream interfaces to cover DUN/464XLAT traffic without double-counting.
+· Harden floating-window startup against re-entrancy and recover from transient sampling errors to reduce stuck overlay readings.
