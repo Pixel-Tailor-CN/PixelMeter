@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import androidx.annotation.MainThread
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,6 +37,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -43,14 +45,12 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import kotlinx.coroutines.launch
 import vip.mystery0.pixel.meter.data.repository.NetworkRepository
 import vip.mystery0.pixel.meter.data.source.NetSpeedData
 import vip.mystery0.pixel.meter.format.SpeedFormatter
@@ -81,6 +81,7 @@ class OverlayWindow(
     override val viewModelStore: ViewModelStore get() = store
     override val savedStateRegistry: SavedStateRegistry get() = savedStateRegistryController.savedStateRegistry
 
+    @MainThread
     fun show() {
         if (view != null) return
 
@@ -93,9 +94,7 @@ class OverlayWindow(
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
-        lifecycleScope.launch {
-            val (initialX, initialY) = repository.getOverlayPosition()
-
+        try {
             val isShowOnStatusBarInitially = repository.isOverlayShowOnStatusBar.value
             val extraFlags =
                 if (isShowOnStatusBarInitially) WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS else 0
@@ -110,8 +109,8 @@ class OverlayWindow(
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = initialX
-                y = initialY
+                x = repository.overlayX.value
+                y = repository.overlayY.value
                 if (isShowOnStatusBarInitially) {
                     layoutInDisplayCutoutMode =
                         WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -122,6 +121,9 @@ class OverlayWindow(
             composeView.setViewTreeLifecycleOwner(this@OverlayWindow)
             composeView.setViewTreeViewModelStoreOwner(this@OverlayWindow)
             composeView.setViewTreeSavedStateRegistryOwner(this@OverlayWindow)
+            composeView.setViewCompositionStrategy(
+                ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+            )
 
             composeView.setContent {
                 val appThemeMode by repository.appThemeMode.collectAsState()
@@ -238,7 +240,7 @@ class OverlayWindow(
                                 }
                             }
                             if (changed) {
-                                windowManager.updateViewLayout(composeView, p)
+                                updateOverlayLayout(composeView, p)
                             }
                         }
                     }
@@ -248,7 +250,7 @@ class OverlayWindow(
                             if (p.x != overlayX || p.y != overlayY) {
                                 p.x = overlayX
                                 p.y = overlayY
-                                windowManager.updateViewLayout(composeView, p)
+                                updateOverlayLayout(composeView, p)
                             }
                         }
                     }
@@ -303,7 +305,7 @@ class OverlayWindow(
                                 } else {
                                     p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
                                 }
-                                windowManager.updateViewLayout(composeView, p)
+                                updateOverlayLayout(composeView, p)
                             }
                         }
                     }
@@ -333,7 +335,7 @@ class OverlayWindow(
                                 params?.let { p ->
                                     p.x += x.roundToInt()
                                     p.y += y.roundToInt()
-                                    windowManager.updateViewLayout(composeView, p)
+                                    updateOverlayLayout(composeView, p)
                                 }
                             }
                         },
@@ -348,28 +350,46 @@ class OverlayWindow(
 
             windowManager.addView(composeView, params)
             view = composeView
+        } catch (e: Throwable) {
+            releaseOverlay()
+            throw e
         }
-
     }
 
+    private fun updateOverlayLayout(composeView: ComposeView, params: WindowManager.LayoutParams) {
+        if (!composeView.isAttachedToWindow) return
+        try {
+            windowManager.updateViewLayout(composeView, params)
+        } catch (_: IllegalArgumentException) {
+            // WindowManager may have removed the view before detachment completes.
+        }
+    }
+
+    @MainThread
     fun update(speed: NetSpeedData) {
         speedState = speed
         speedUpdateVersion++
     }
 
+    @MainThread
     fun hide() {
-        if (view != null) {
-            try {
-                windowManager.removeView(view)
-            } catch (e: Exception) {
-                Log.w("OverlayWindow", "removeView failed", e)
-            }
-            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
-            store.clear()
-            view = null
+        val currentView = view ?: return
+        try {
+            windowManager.removeView(currentView)
+        } catch (e: Exception) {
+            Log.w("OverlayWindow", "removeView failed", e)
+        } finally {
+            releaseOverlay()
         }
+    }
+
+    private fun releaseOverlay() {
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        store.clear()
+        view = null
+        params = null
     }
 }
 

@@ -2,6 +2,7 @@ package vip.mystery0.pixel.meter.data.repository
 
 import android.os.SystemClock
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -671,12 +672,6 @@ class NetworkRepository(
         scope.launch { dataStoreRepository.setAppThemeUseAmoledBlack(useAmoledBlack) }
     }
 
-    suspend fun getOverlayPosition(): Pair<Int, Int> {
-        val x = dataStoreRepository.overlayX.first()
-        val y = dataStoreRepository.overlayY.first()
-        return x to y
-    }
-
     fun saveOverlayPosition(x: Int, y: Int) {
         scope.launch {
             dataStoreRepository.saveOverlayPosition(x, y)
@@ -704,40 +699,44 @@ class NetworkRepository(
                 val interval = _samplingInterval.value
                 val startTime = SystemClock.elapsedRealtime()
 
-                // Get Traffic Data
-                val trafficData = dataSource.getTrafficData()
+                try {
+                    val trafficData = dataSource.getTrafficData()
 
-                val currentTime = SystemClock.elapsedRealtime()
-                val totalRxBytes = trafficData.rxBytes
-                val totalTxBytes = trafficData.txBytes
+                    val currentTime = SystemClock.elapsedRealtime()
+                    val totalRxBytes = trafficData.rxBytes
+                    val totalTxBytes = trafficData.txBytes
 
-                withContext(Dispatchers.Default) {
-                    synchronized(monitoringStateLock) {
-                        if (generation != monitoringGeneration) return@synchronized
+                    withContext(Dispatchers.Default) {
+                        synchronized(monitoringStateLock) {
+                            if (generation != monitoringGeneration) return@synchronized
 
-                        if (lastTime != 0L) {
-                            val timeDelta = currentTime - lastTime
-                            val rxDelta = totalRxBytes - lastTotalRxBytes
-                            val txDelta = totalTxBytes - lastTotalTxBytes
+                            if (lastTime != 0L) {
+                                val timeDelta = currentTime - lastTime
+                                val rxDelta = totalRxBytes - lastTotalRxBytes
+                                val txDelta = totalTxBytes - lastTotalTxBytes
 
-                            if (timeDelta > 0) {
-                                // Calculate speed
-                                val downloadSpeed = ((rxDelta * 1000) / timeDelta).coerceAtLeast(0)
-                                val uploadSpeed = ((txDelta * 1000) / timeDelta).coerceAtLeast(0)
+                                if (timeDelta > 0) {
+                                    val downloadSpeed = ((rxDelta * 1000) / timeDelta).coerceAtLeast(0)
+                                    val uploadSpeed = ((txDelta * 1000) / timeDelta).coerceAtLeast(0)
 
-                                val speed = NetSpeedData(
-                                    downloadSpeed.coerceAtLeast(0),
-                                    uploadSpeed.coerceAtLeast(0)
-                                )
-                                _netSpeed.value = speed
-                                _speedSamples.tryEmit(speed)
+                                    val speed = NetSpeedData(
+                                        downloadSpeed.coerceAtLeast(0),
+                                        uploadSpeed.coerceAtLeast(0)
+                                    )
+                                    _netSpeed.value = speed
+                                    _speedSamples.tryEmit(speed)
+                                }
                             }
-                        }
 
-                        lastTotalRxBytes = totalRxBytes
-                        lastTotalTxBytes = totalTxBytes
-                        lastTime = currentTime
+                            lastTotalRxBytes = totalRxBytes
+                            lastTotalTxBytes = totalTxBytes
+                            lastTime = currentTime
+                        }
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to sample traffic data", e)
                 }
 
                 // Delay to achieve the desired interval
