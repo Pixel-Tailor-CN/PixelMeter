@@ -1,13 +1,7 @@
-【优化】
-· 低流量模式的网速通知阈值现在仅控制状态栏显示，下拉通知始终显示实时网速。
+【新增】
+· 低流量模式新增「隐藏图标（静音渠道）」选项，在低流量时切至独立的低优先级静音通知渠道，配合系统的状态栏隐藏静音图标设置可隐藏状态栏图标或 Live Update 胶囊，并在通知设置页提供系统通知设置快捷入口。
+· 低流量模式新增防抖开关（默认开启），需连续 3 个采样周期低于阈值才进入低流量模式，网速回升时立即恢复，减少阈值附近频繁切换与通知栏跳动。
 
-【修复】
-· 改用系统汇总的移动流量计数器并在 Android 15+ 跳过热点下游接口，改善热点（含独立 DUN/464XLAT）漏计问题并避免重复统计。
-· 修复悬浮窗初始化重入竞态并增强网速采样循环的异常恢复，减少弱网切换时悬浮窗数值卡住的情况。
-
-【Improved】
-· The low-traffic notification threshold now applies only to the status bar; the notification drawer always shows real-time speed.
-
-【Fixed】
-· Use Android's aggregated mobile traffic counters and skip Android 15+ local hotspot downstream interfaces to cover DUN/464XLAT traffic without double-counting.
-· Harden floating-window startup against re-entrancy and recover from transient sampling errors to reduce stuck overlay readings.
+【Added】
+· Added a "Hide icon (Silent channel)" low-traffic option using a dedicated silent channel to hide the status bar icon or Live Update chip when paired with Android's silent-icon setting, plus a system notification settings shortcut.
+· Added a low-traffic debounce toggle (on by default) that waits for 3 consecutive low-speed samples before entering low-traffic mode and recovers immediately.
