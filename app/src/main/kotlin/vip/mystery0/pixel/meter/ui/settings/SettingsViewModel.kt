@@ -63,6 +63,7 @@ class SettingsViewModel(
     val notificationUnitSize = repository.notificationUnitSize
     val notificationThreshold = repository.notificationThreshold
     val notificationLowTrafficMode = repository.notificationLowTrafficMode
+    val notificationLowTrafficDebounce = repository.notificationLowTrafficDebounce
     val notificationUseCustomColor = repository.notificationUseCustomColor
     val notificationColor = repository.notificationColor
 
@@ -157,6 +158,8 @@ class SettingsViewModel(
         repository.setOverlayUseDefaultColors(useDefault)
     fun setNotificationThreshold(threshold: Long) = repository.setNotificationThreshold(threshold)
     fun setNotificationLowTrafficMode(mode: Int) = repository.setNotificationLowTrafficMode(mode)
+    fun setNotificationLowTrafficDebounce(enabled: Boolean) =
+        repository.setNotificationLowTrafficDebounce(enabled)
     fun setNotificationUseCustomColor(useCustom: Boolean) =
         repository.setNotificationUseCustomColor(useCustom)
 

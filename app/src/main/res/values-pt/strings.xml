@@ -115,7 +115,12 @@
     <string name="settings_notification_low_traffic_mode">Ação Quando Abaixo do Limiar</string>
     <string name="settings_notification_low_traffic_mode_static">Mostrar Ícone Estático</string>
     <string name="settings_notification_low_traffic_mode_dynamic">Mostrar Velocidade Dinâmica</string>
-    <string name="settings_notification_low_traffic_mode_explanation">Estático: Mostrar ícone do aplicativo.\nDinâmico: Mostrar velocidade (por exemplo, 0 K/s).\nObservação: as alterações podem levar 2 ciclos para serem aplicadas.</string>
+    <string name="settings_notification_low_traffic_mode_silent">Ocultar ícone (canal silencioso)</string>
+    <string name="settings_notification_low_traffic_mode_explanation">O modo estático mostra o ícone da aplicação e o dinâmico mostra a velocidade atual. Para ocultar o ícone no canal silencioso, ative «Ocultar notificações silenciosas na barra de estado» nas definições do Android. A notificação pode alternar entre a secção normal ou Live Update e a secção de notificações silenciosas.</string>
+    <string name="settings_notification_low_traffic_debounce_title">Aguardar 3 medições de baixa velocidade</string>
+    <string name="settings_notification_low_traffic_debounce_desc">O modo de baixo tráfego é ativado após 3 medições consecutivas abaixo do limiar e desativado assim que a velocidade atinge ou ultrapassa o limiar.</string>
+    <string name="settings_notification_silent_settings_title">Definições de notificações do sistema</string>
+    <string name="settings_notification_silent_settings_desc">Ative «Ocultar notificações silenciosas na barra de estado». Esta definição afeta todas as notificações silenciosas do dispositivo.</string>
     <string name="settings_notification_use_custom_color_title">Cor Personalizada da Notificação</string>
     <string name="settings_notification_use_custom_color_desc">Defina uma cor específica para o ícone de notificação (pode ter efeitos milagrosos em algumas ROMs)</string>
     <string name="settings_notification_color_title">Cor da Notificação</string>
@@ -137,6 +142,8 @@
     <string name="content_description_settings">Configurações</string>
     <string name="content_description_back">Voltar</string>
     <string name="notification_channel_description">Mostra a velocidade da rede em tempo real na barra de status</string>
+    <string name="notification_channel_low_traffic_name">Baixo tráfego (silencioso)</string>
+    <string name="notification_channel_low_traffic_description">Mostra a velocidade em tempo real no painel de notificações quando o tráfego é baixo.</string>
     <string name="onboarding_title">Configurar o Pixel Meter</string>
     <string name="onboarding_step">Etapa %1$d de %2$d</string>
     <string name="onboarding_skip">Pular</string>

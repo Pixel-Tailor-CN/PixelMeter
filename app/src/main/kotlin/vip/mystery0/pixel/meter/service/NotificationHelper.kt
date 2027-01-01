@@ -21,9 +21,16 @@ import vip.mystery0.pixel.meter.format.SpeedFormatter
 import vip.mystery0.pixel.meter.util.AppLocaleManager
 import kotlin.math.roundToInt
 
+internal fun NetSpeedData.notificationIconSpeed(iconMode: Int): Long = when (iconMode) {
+    1 -> uploadSpeed
+    2 -> downloadSpeed
+    else -> totalSpeed
+}
+
 class NotificationHelper(private val context: Context) {
     companion object {
         const val CHANNEL_ID = "net_monitor_silent"
+        const val CHANNEL_ID_LOW_TRAFFIC_SILENT = "net_monitor_low_traffic_silent"
         const val NOTIFICATION_ID = 1001
 
         fun createNotificationChannel(context: Context) {
@@ -36,7 +43,6 @@ class NotificationHelper(private val context: Context) {
             )
             notificationManager.createNotificationChannelGroup(group)
 
-            // Use IMPORTANCE_LOW for silent notification
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 context.getString(R.string.notification_channel_name),
@@ -49,6 +55,18 @@ class NotificationHelper(private val context: Context) {
             }
 
             notificationManager.createNotificationChannel(channel)
+
+            val lowTrafficChannel = NotificationChannel(
+                CHANNEL_ID_LOW_TRAFFIC_SILENT,
+                context.getString(R.string.notification_channel_low_traffic_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = context.getString(R.string.notification_channel_low_traffic_description)
+                setShowBadge(false)
+                setGroup(CHANNEL_ID)
+                setSound(null, null)
+            }
+            notificationManager.createNotificationChannel(lowTrafficChannel)
         }
     }
 
@@ -60,6 +78,7 @@ class NotificationHelper(private val context: Context) {
     private data class NotificationRenderState(
         val mode: String,
         val contentText: String,
+        val channelId: String = CHANNEL_ID,
         val statusText: String? = null,
         val valueText: String? = null,
         val unitText: String? = null,
@@ -73,6 +92,7 @@ class NotificationHelper(private val context: Context) {
          */
         fun toFingerprint(): String = listOf(
             mode,
+            channelId,
             contentText,
             statusText.orEmpty(),
             valueText.orEmpty(),
@@ -119,8 +139,8 @@ class NotificationHelper(private val context: Context) {
         iconMode: Int,
         textSize: Float = 0.65f,
         unitSize: Float = 0.35f,
-        threshold: Long = 0L,
-        lowTrafficMode: Int = 0, // 0: Static, 1: Dynamic
+        isLowTraffic: Boolean,
+        lowTrafficMode: Int = 0, // 0: Static, 1: Dynamic, 2: Silent channel
         useCustomColor: Boolean = false,
         color: Int = 0,
         speedUnit: Int = 0,
@@ -139,7 +159,7 @@ class NotificationHelper(private val context: Context) {
             upFirst = upFirst,
             displayMode = displayMode,
             iconMode = iconMode,
-            threshold = threshold,
+            isLowTraffic = isLowTraffic,
             lowTrafficMode = lowTrafficMode,
             useCustomColor = useCustomColor,
             color = color,
@@ -169,7 +189,7 @@ class NotificationHelper(private val context: Context) {
         upFirst: Boolean,
         displayMode: Int,
         iconMode: Int,
-        threshold: Long,
+        isLowTraffic: Boolean,
         lowTrafficMode: Int,
         useCustomColor: Boolean,
         color: Int,
@@ -180,11 +200,6 @@ class NotificationHelper(private val context: Context) {
         hideLiveUpdateSpeedSuffix: Boolean
     ): NotificationRenderState {
         val normalizedIconMode = if (iconMode in 0..2) iconMode else 0
-        val iconSpeed = when (normalizedIconMode) {
-            1 -> speed.uploadSpeed
-            2 -> speed.downloadSpeed
-            else -> speed.totalSpeed
-        }
 
         if (!isNotificationEnabled) {
             val localizedContext = AppLocaleManager.localizedContext(context)
@@ -220,10 +235,11 @@ class NotificationHelper(private val context: Context) {
             else -> if (upFirst) "$upText  $downText" else "$downText  $upText"
         }
 
-        val belowThreshold = iconSpeed < threshold
-        if (belowThreshold && lowTrafficMode == 0) {
+        if (isLowTraffic && lowTrafficMode != 1) {
+            val silent = lowTrafficMode == 2
             return NotificationRenderState(
-                mode = "threshold-static",
+                mode = if (silent) "threshold-silent" else "threshold-static",
+                channelId = if (silent) CHANNEL_ID_LOW_TRAFFIC_SILENT else CHANNEL_ID,
                 contentText = contentText,
                 rateUnit = rateUnit,
                 iconMode = normalizedIconMode,
@@ -232,7 +248,8 @@ class NotificationHelper(private val context: Context) {
             )
         }
 
-        if (isLiveUpdate && !belowThreshold) {
+        val iconSpeed = speed.notificationIconSpeed(normalizedIconMode)
+        if (isLiveUpdate && !isLowTraffic) {
             return NotificationRenderState(
                 mode = "live-update",
                 contentText = contentText,
@@ -283,7 +300,7 @@ class NotificationHelper(private val context: Context) {
         )
 
         val localizedContext = AppLocaleManager.localizedContext(context)
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, renderState.channelId)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)

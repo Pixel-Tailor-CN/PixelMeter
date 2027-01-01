@@ -115,7 +115,12 @@
     <string name="settings_notification_low_traffic_mode">低流量模式动作</string>
     <string name="settings_notification_low_traffic_mode_static">显示静态图标</string>
     <string name="settings_notification_low_traffic_mode_dynamic">显示动态网速</string>
-    <string name="settings_notification_low_traffic_mode_explanation">静态：显示应用图标。\n动态：显示实时网速(如 0K/s)。\n注意：切换此选项需等待两个统计周期生效。</string>
+    <string name="settings_notification_low_traffic_mode_silent">隐藏状态栏图标（静音渠道）</string>
+    <string name="settings_notification_low_traffic_mode_explanation">静态模式显示应用图标，动态模式显示实时网速。使用静音渠道时，需在 Android 系统设置中开启“在状态栏中隐藏静音通知”才能隐藏图标。通知可能会在普通通知或 Live Update 区域与静音通知区域之间移动。</string>
+    <string name="settings_notification_low_traffic_debounce_title">连续 3 次低速后再切换</string>
+    <string name="settings_notification_low_traffic_debounce_desc">连续 3 次采样的网速都低于阈值时，进入低流量模式。网速达到或超过阈值时立即恢复。</string>
+    <string name="settings_notification_silent_settings_title">系统通知设置</string>
+    <string name="settings_notification_silent_settings_desc">请开启“在状态栏中隐藏静音通知”。此设置会影响设备上的所有静音通知。</string>
     <string name="settings_notification_use_custom_color_title">自定义通知颜色</string>
     <string name="settings_notification_use_custom_color_desc">设置通知栏网速图标的颜色（在某些ROM上可能会有奇效）</string>
     <string name="settings_notification_color_title">通知颜色</string>
@@ -138,6 +143,8 @@
     <string name="content_description_settings">设置</string>
     <string name="content_description_back">返回</string>
     <string name="notification_channel_description">在状态栏显示实时网速</string>
+    <string name="notification_channel_low_traffic_name">低流量（静音）</string>
+    <string name="notification_channel_low_traffic_description">低流量时在通知栏显示实时网速。</string>
     <string name="onboarding_title">设置 Pixel Meter</string>
     <string name="onboarding_step">第 %1$d 步，共 %2$d 步</string>
     <string name="onboarding_skip">跳过</string>

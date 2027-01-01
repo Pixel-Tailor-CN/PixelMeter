@@ -30,6 +30,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class NetworkMonitorService : Service() {
     companion object {
         private const val TAG = "NetworkMonitorService"
+        private const val LOW_TRAFFIC_SAMPLE_COUNT = 3
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -42,9 +43,11 @@ class NetworkMonitorService : Service() {
     private val overlayWindow: OverlayWindow by inject()
 
     private var serviceJob: Job? = null
-    private val scope = CoroutineScope(Dispatchers.Default)
+    // Serialize notification state with service lifecycle and screen events.
+    private val scope = CoroutineScope(Dispatchers.Main.immediate)
     private var notificationPostedAtMillis = 0L
     private var lastNotificationFingerprint: String? = null
+    private var isLowTrafficActive = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -66,10 +69,13 @@ class NetworkMonitorService : Service() {
         if (notificationPostedAtMillis == 0L) {
             notificationPostedAtMillis = System.currentTimeMillis()
         }
+        val isNotificationEnabled = repository.isNotificationEnabled.value
+        isLowTrafficActive = isNotificationEnabled && repository.notificationThreshold.value > 0L &&
+                !repository.notificationLowTrafficDebounce.value
         val initialNotif = notificationHelper.buildNotification(
             speed = NetSpeedData(0, 0),
             isLiveUpdate = false,
-            isNotificationEnabled = repository.isNotificationEnabled.value,
+            isNotificationEnabled = isNotificationEnabled,
             textUp = repository.notificationTextUp.value,
             textDown = repository.notificationTextDown.value,
             upFirst = repository.notificationOrderUpFirst.value,
@@ -77,7 +83,7 @@ class NetworkMonitorService : Service() {
             iconMode = repository.notificationIconMode.value,
             textSize = repository.notificationTextSize.value,
             unitSize = repository.notificationUnitSize.value,
-            threshold = repository.notificationThreshold.value,
+            isLowTraffic = isLowTrafficActive,
             lowTrafficMode = repository.notificationLowTrafficMode.value,
             useCustomColor = repository.notificationUseCustomColor.value,
             color = repository.notificationColor.value,
@@ -122,27 +128,33 @@ class NetworkMonitorService : Service() {
         repository.startMonitoring()
 
         serviceJob = scope.launch {
+            var lowTrafficSamples = 0
+            var previousIconMode = repository.notificationIconMode.value
+            var previousThreshold = repository.notificationThreshold.value
+            var previousDebounceEnabled = repository.notificationLowTrafficDebounce.value
+            var firstEmission = true
             repository.speedSamples.collect { speed ->
+                val isReplay = firstEmission
+                firstEmission = false
+
                 // Overlay logic
-                withContext(Dispatchers.Main) {
-                    try {
-                        if (repository.isOverlayEnabled.value) {
-                            if (Settings.canDrawOverlays(this@NetworkMonitorService)) {
-                                overlayWindow.show()
-                                overlayWindow.update(speed)
-                            } else {
-                                Log.w(
-                                    TAG,
-                                    "overlay enabled but permission not granted, hiding overlay."
-                                )
-                                overlayWindow.hide()
-                            }
+                try {
+                    if (repository.isOverlayEnabled.value) {
+                        if (Settings.canDrawOverlays(this@NetworkMonitorService)) {
+                            overlayWindow.show()
+                            overlayWindow.update(speed)
                         } else {
+                            Log.w(
+                                TAG,
+                                "overlay enabled but permission not granted, hiding overlay."
+                            )
                             overlayWindow.hide()
                         }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "startMonitoring: overlay window error", e)
+                    } else {
+                        overlayWindow.hide()
                     }
+                } catch (e: Exception) {
+                    Log.w(TAG, "startMonitoring: overlay window error", e)
                 }
 
                 // Notification denial must not interrupt the Overlay or sampling. The required
@@ -155,21 +167,49 @@ class NetworkMonitorService : Service() {
                 ) {
                     // Repost on the next permitted sample even if the visible content is unchanged.
                     lastNotificationFingerprint = null
+                    lowTrafficSamples = 0
+                    isLowTrafficActive = false
                     return@collect
                 }
 
-                // Notification logic
+                val isNotificationEnabled = repository.isNotificationEnabled.value
+                val iconMode = repository.notificationIconMode.value
+                val threshold = repository.notificationThreshold.value
+                val debounceEnabled = repository.notificationLowTrafficDebounce.value
+                val belowThreshold = isNotificationEnabled && threshold > 0L &&
+                        speed.notificationIconSpeed(iconMode) < threshold
+                val criteriaChanged = iconMode != previousIconMode || threshold != previousThreshold
+                val debounceJustEnabled = debounceEnabled && !previousDebounceEnabled
+                lowTrafficSamples = when {
+                    !belowThreshold -> 0
+                    // The screen-off timeout emits zero. Stay idle through the wake replay.
+                    !repository.isMonitoring.value -> LOW_TRAFFIC_SAMPLE_COUNT
+                    isReplay -> if (!debounceEnabled || isLowTrafficActive) {
+                        LOW_TRAFFIC_SAMPLE_COUNT
+                    } else {
+                        0
+                    }
+                    // This real sample is the first one under the new criteria.
+                    criteriaChanged -> 1
+                    debounceJustEnabled && isLowTrafficActive -> LOW_TRAFFIC_SAMPLE_COUNT
+                    else -> (lowTrafficSamples + 1).coerceAtMost(LOW_TRAFFIC_SAMPLE_COUNT)
+                }
+                previousIconMode = iconMode
+                previousThreshold = threshold
+                previousDebounceEnabled = debounceEnabled
+                val isLowTraffic = belowThreshold &&
+                        (!debounceEnabled || lowTrafficSamples == LOW_TRAFFIC_SAMPLE_COUNT)
+                isLowTrafficActive = isLowTraffic
+
                 val notificationResult = withContext(Dispatchers.Default) {
-                    val isLiveUpdate = repository.isLiveUpdateEnabled.value
-                    val isNotificationEnabled = repository.isNotificationEnabled.value
+                    val isLiveUpdate = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+                            repository.isLiveUpdateEnabled.value
                     val textUp = repository.notificationTextUp.value
                     val textDown = repository.notificationTextDown.value
                     val upFirst = repository.notificationOrderUpFirst.value
                     val displayMode = repository.notificationDisplayMode.value
-                    val iconMode = repository.notificationIconMode.value
                     val textSize = repository.notificationTextSize.value
                     val unitSize = repository.notificationUnitSize.value
-                    val threshold = repository.notificationThreshold.value
                     val lowTrafficMode = repository.notificationLowTrafficMode.value
                     val useCustomColor = repository.notificationUseCustomColor.value
                     val color = repository.notificationColor.value
@@ -188,7 +228,7 @@ class NetworkMonitorService : Service() {
                         iconMode = iconMode,
                         textSize = textSize,
                         unitSize = unitSize,
-                        threshold = threshold,
+                        isLowTraffic = isLowTraffic,
                         lowTrafficMode = lowTrafficMode,
                         useCustomColor = useCustomColor,
                         color = color,
@@ -210,6 +250,8 @@ class NetworkMonitorService : Service() {
                     } catch (e: SecurityException) {
                         // Permission can change between the check and posting the notification.
                         lastNotificationFingerprint = null
+                        lowTrafficSamples = 0
+                        isLowTrafficActive = false
                         Log.w(TAG, "Notification permission changed; keeping monitoring active", e)
                     }
                 }
@@ -251,6 +293,7 @@ class NetworkMonitorService : Service() {
         stopMonitoringJob?.cancel()
         notificationPostedAtMillis = 0L
         lastNotificationFingerprint = null
+        isLowTrafficActive = false
         overlayWindow.hide()
         repository.stopMonitoring()
         stopForeground(STOP_FOREGROUND_REMOVE)

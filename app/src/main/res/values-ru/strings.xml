@@ -115,7 +115,12 @@
     <string name="settings_notification_low_traffic_mode">Действие ниже порога</string>
     <string name="settings_notification_low_traffic_mode_static">Показывать статичный значок</string>
     <string name="settings_notification_low_traffic_mode_dynamic">Показывать динамическую скорость</string>
-    <string name="settings_notification_low_traffic_mode_explanation">Статичный: Показывать значок приложения.\nДинамический: Показывать скорость (например, 0 КБ/с).\nПримечание: Изменения могут примениться через 2 цикла обновления.</string>
+    <string name="settings_notification_low_traffic_mode_silent">Скрывать значок (беззвучный канал)</string>
+    <string name="settings_notification_low_traffic_mode_explanation">В статическом режиме отображается значок приложения, в динамическом — текущая скорость. Чтобы скрыть значок в беззвучном канале, включите в настройках Android параметр «Скрывать беззвучные уведомления в строке состояния». Уведомление может перемещаться из раздела обычных уведомлений или Live Update в раздел беззвучных и обратно.</string>
+    <string name="settings_notification_low_traffic_debounce_title">Дождаться 3 замеров низкой скорости</string>
+    <string name="settings_notification_low_traffic_debounce_desc">Режим низкого трафика включается после 3 замеров подряд со скоростью ниже порога и сразу отключается, когда скорость достигает порога или превышает его.</string>
+    <string name="settings_notification_silent_settings_title">Системные настройки уведомлений</string>
+    <string name="settings_notification_silent_settings_desc">Включите параметр «Скрывать беззвучные уведомления в строке состояния». Он действует на все беззвучные уведомления на устройстве.</string>
     <string name="settings_notification_use_custom_color_title">Свой цвет уведомления</string>
     <string name="settings_notification_use_custom_color_desc">Задать определённый цвет значка уведомления (на некоторых прошивках может работать непредсказуемо)</string>
     <string name="settings_notification_color_title">Цвет уведомления</string>
@@ -138,6 +143,8 @@
     <string name="content_description_settings">Настройки</string>
     <string name="content_description_back">Назад</string>
     <string name="notification_channel_description">Показывает скорость сети в реальном времени в строке состояния</string>
+    <string name="notification_channel_low_traffic_name">Низкий трафик (без звука)</string>
+    <string name="notification_channel_low_traffic_description">Показывает текущую скорость на панели уведомлений при низком трафике.</string>
     <string name="onboarding_title">Настройка Pixel Meter</string>
     <string name="onboarding_step">Шаг %1$d из %2$d</string>
     <string name="onboarding_skip">Пропустить</string>

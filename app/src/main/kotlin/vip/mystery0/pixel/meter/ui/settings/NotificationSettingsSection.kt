@@ -1,6 +1,10 @@
 package vip.mystery0.pixel.meter.ui.settings
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
@@ -13,11 +17,13 @@ import androidx.compose.material.icons.rounded.FormatColorFill
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.LowPriority
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TextDecrease
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +32,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -48,7 +55,8 @@ fun NotificationSettingsSection(viewModel: SettingsViewModel) {
     val textSize by viewModel.notificationTextSize.collectAsState(initial = 0.65f)
     val unitSize by viewModel.notificationUnitSize.collectAsState(initial = 0.35f)
     val threshold by viewModel.notificationThreshold.collectAsState(initial = 0L)
-    val lowTrafficMode by viewModel.notificationLowTrafficMode.collectAsState(initial = 0)
+    val lowTrafficMode by viewModel.notificationLowTrafficMode.collectAsState()
+    val lowTrafficDebounce by viewModel.notificationLowTrafficDebounce.collectAsState()
     val useCustomColor by viewModel.notificationUseCustomColor.collectAsState(initial = false)
     val notificationColor by viewModel.notificationColor.collectAsState(initial = 0)
     val platformLocale = LocalLocale.current.platformLocale
@@ -245,16 +253,16 @@ fun NotificationSettingsSection(viewModel: SettingsViewModel) {
         stringResource(R.string.settings_notification_threshold_desc, thresholdText)
     }
 
-    val labelStatic = stringResource(R.string.settings_notification_low_traffic_mode_static)
-    val labelDynamic = stringResource(R.string.settings_notification_low_traffic_mode_dynamic)
-    val lowTrafficModeLabel = when (lowTrafficMode) {
-        1 -> labelDynamic
-        else -> labelStatic
-    }
+    val lowTrafficLabels = listOf(
+        stringResource(R.string.settings_notification_low_traffic_mode_static),
+        stringResource(R.string.settings_notification_low_traffic_mode_dynamic),
+        stringResource(R.string.settings_notification_low_traffic_mode_silent),
+    )
+    val lowTrafficModeLabel = lowTrafficLabels.getOrElse(lowTrafficMode) { lowTrafficLabels.first() }
 
     SettingsSection(title = stringResource(R.string.settings_section_low_traffic)) {
         SettingsGroup(
-            rows = listOf(
+            rows = listOfNotNull(
                 SettingsRowItem("notification-threshold") { modifier ->
                     SettingsSliderRow(
                         modifier = modifier,
@@ -294,15 +302,9 @@ fun NotificationSettingsSection(viewModel: SettingsViewModel) {
                 SettingsRowItem("notification-low-traffic-mode") { modifier ->
                     SettingsChoiceRow(
                         modifier = modifier,
-                        value = lowTrafficModeLabel,
-                        options = listOf(labelStatic, labelDynamic),
-                        onValueChange = {
-                            val mode = when (it) {
-                                labelDynamic -> 1
-                                else -> 0
-                            }
-                            viewModel.setNotificationLowTrafficMode(mode)
-                        },
+                        value = lowTrafficMode,
+                        options = lowTrafficLabels.indices.toList(),
+                        onValueChange = viewModel::setNotificationLowTrafficMode,
                         title = stringResource(R.string.settings_notification_low_traffic_mode),
                         summaryContent = {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -319,10 +321,52 @@ fun NotificationSettingsSection(viewModel: SettingsViewModel) {
                             }
                         },
                         icon = Icons.Rounded.LowPriority,
-                        optionLabel = { it },
+                        optionLabel = { lowTrafficLabels[it] },
+                    )
+                },
+                if (lowTrafficMode == 2) {
+                    SettingsRowItem("notification-low-traffic-system-settings") { modifier ->
+                        val context = LocalContext.current
+                        SettingsItemRow(
+                            modifier = modifier,
+                            title = stringResource(R.string.settings_notification_silent_settings_title),
+                            summary = stringResource(R.string.settings_notification_silent_settings_desc),
+                            icon = Icons.Rounded.NotificationsOff,
+                            trailing = SettingsRowTrailing.EXTERNAL_LINK,
+                            onClick = { openNotificationSettings(context) },
+                        )
+                    }
+                } else null,
+                SettingsRowItem("notification-low-traffic-debounce") { modifier ->
+                    SettingsSwitchRow(
+                        modifier = modifier,
+                        checked = lowTrafficDebounce,
+                        onCheckedChange = viewModel::setNotificationLowTrafficDebounce,
+                        title = stringResource(R.string.settings_notification_low_traffic_debounce_title),
+                        summary = stringResource(R.string.settings_notification_low_traffic_debounce_desc),
+                        icon = Icons.Rounded.Timer,
                     )
                 },
             ),
         )
+    }
+}
+
+private fun openNotificationSettings(context: Context) {
+    val intents = listOf(
+        Intent("android.settings.NOTIFICATION_SETTINGS"),
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+        Intent(Settings.ACTION_SETTINGS),
+    )
+    for (intent in intents) {
+        try {
+            context.startActivity(intent)
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Some ROMs omit individual Settings screens.
+        } catch (_: SecurityException) {
+            // The Settings activity may be restricted to system callers.
+        }
     }
 }

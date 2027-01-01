@@ -51,7 +51,8 @@ When a new user skips Onboarding, write `key_onboarding_shown=true`. If DataStor
 | `key_notification_text_size` | Float | 0.65 | Bitmap value text-size ratio |
 | `key_notification_unit_size` | Float | 0.35 | Bitmap unit text-size ratio |
 | `key_notification_threshold` | Long | 0 | Low-traffic threshold in bytes per second; 0 disables it |
-| `key_notification_low_traffic_mode` | Int | 0 | 0 static icon; 1 dynamic low-speed value |
+| `key_notification_low_traffic_mode` | Int | 0 | 0 static icon, 1 dynamic speed, 2 static icon on the silent channel. Invalid values fall back to 0. |
+| `key_notification_low_traffic_debounce` | Boolean | true | Require three consecutive samples below the threshold. When disabled, enter on the first low sample. Both settings recover immediately at or above the threshold. |
 | `key_notification_use_custom_color` | Boolean | false | Apply a notification accent color |
 | `key_notification_color` | Int | 0 | Notification accent color |
 
@@ -87,6 +88,7 @@ When a new user skips Onboarding, write `key_onboarding_shown=true`. If DataStor
 - Theme, Rate unit, and Overlay settings apply immediately through StateFlow.
 - Overlay coordinates are saved when dragging ends.
 - While the Service is running, notification Rate unit and icon-content changes apply on the next network sample; Overlay changes recompose immediately.
+- Existing installations keep their low-traffic action and default to debouncing when the new key is absent. The sample count belongs to the current monitoring session. Android controls [silent status bar icon visibility](../ui/notification.md#3-low-traffic-mode) separately from DataStore.
 - Completing Onboarding writes notification, Live Update, Overlay, and completion state in one operation.
 - Auto-start only affects `BootReceiver`; changing it does not immediately start the Service.
 

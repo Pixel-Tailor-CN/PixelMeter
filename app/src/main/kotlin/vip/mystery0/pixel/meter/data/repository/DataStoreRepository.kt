@@ -57,6 +57,8 @@ class DataStoreRepository(private val dataStore: DataStore<Preferences>) {
         val KEY_NOTIFICATION_THRESHOLD = longPreferencesKey("key_notification_threshold")
         val KEY_NOTIFICATION_LOW_TRAFFIC_MODE =
             intPreferencesKey("key_notification_low_traffic_mode")
+        val KEY_NOTIFICATION_LOW_TRAFFIC_DEBOUNCE =
+            booleanPreferencesKey("key_notification_low_traffic_debounce")
         val KEY_NOTIFICATION_USE_CUSTOM_COLOR =
             booleanPreferencesKey("key_notification_use_custom_color")
         val KEY_NOTIFICATION_COLOR = intPreferencesKey("key_notification_color")
@@ -83,6 +85,7 @@ class DataStoreRepository(private val dataStore: DataStore<Preferences>) {
         fun normalizeSpeedRateUnit(value: Int): Int = if (value == 1) 1 else 0
         fun normalizeOverlayDisplayMode(value: Int): Int = if (value in 0..3) value else 0
         fun normalizeNotificationIconMode(value: Int): Int = if (value in 0..2) value else 0
+        fun normalizeNotificationLowTrafficMode(value: Int): Int = if (value in 0..2) value else 0
     }
 
     val isOnboardingShown: Flow<Boolean> = dataStore.data
@@ -239,7 +242,12 @@ class DataStoreRepository(private val dataStore: DataStore<Preferences>) {
 
     val notificationLowTrafficMode: Flow<Int> = dataStore.data
         .map { preferences ->
-            preferences[KEY_NOTIFICATION_LOW_TRAFFIC_MODE] ?: 0 // 0: Static, 1: Dynamic
+            normalizeNotificationLowTrafficMode(preferences[KEY_NOTIFICATION_LOW_TRAFFIC_MODE] ?: 0)
+        }
+
+    val notificationLowTrafficDebounce: Flow<Boolean> = dataStore.data
+        .map { preferences ->
+            preferences[KEY_NOTIFICATION_LOW_TRAFFIC_DEBOUNCE] ?: true
         }
 
     val notificationUseCustomColor: Flow<Boolean> = dataStore.data
@@ -465,7 +473,13 @@ class DataStoreRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setNotificationLowTrafficMode(mode: Int) {
         dataStore.edit { preferences ->
-            preferences[KEY_NOTIFICATION_LOW_TRAFFIC_MODE] = mode
+            preferences[KEY_NOTIFICATION_LOW_TRAFFIC_MODE] = normalizeNotificationLowTrafficMode(mode)
+        }
+    }
+
+    suspend fun setNotificationLowTrafficDebounce(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[KEY_NOTIFICATION_LOW_TRAFFIC_DEBOUNCE] = enabled
         }
     }
 

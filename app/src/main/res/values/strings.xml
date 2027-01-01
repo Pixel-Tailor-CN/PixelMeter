@@ -118,7 +118,12 @@
     <string name="settings_notification_low_traffic_mode">Action Below Threshold</string>
     <string name="settings_notification_low_traffic_mode_static">Show Static Icon</string>
     <string name="settings_notification_low_traffic_mode_dynamic">Show Dynamic Speed</string>
-    <string name="settings_notification_low_traffic_mode_explanation">Static: Show app icon.\nDynamic: Show speed (e.g., 0K/s).\nNote: Changes may take 2 cycles to apply.</string>
+    <string name="settings_notification_low_traffic_mode_silent">Hide Icon (Silent Channel)</string>
+    <string name="settings_notification_low_traffic_mode_explanation">Static shows the app icon. Dynamic shows the current speed. The silent channel hides the icon only if you turn on “Hide silent notifications in status bar” in Android settings. The notification may move between the regular or Live Update section and the Silent section.</string>
+    <string name="settings_notification_low_traffic_debounce_title">Wait for 3 low-speed samples</string>
+    <string name="settings_notification_low_traffic_debounce_desc">Enter low-traffic mode after 3 consecutive samples below the threshold. Exit immediately when speed reaches or exceeds it.</string>
+    <string name="settings_notification_silent_settings_title">System notification settings</string>
+    <string name="settings_notification_silent_settings_desc">Turn on “Hide silent notifications in status bar”. This affects all silent notifications on the device.</string>
     <string name="settings_notification_use_custom_color_title">Custom Notification Color</string>
     <string name="settings_notification_use_custom_color_desc">Set a specific color for the notification icon (Might have miraculous effects on some ROMs)</string>
     <string name="settings_notification_color_title">Notification Color</string>
@@ -143,6 +148,8 @@
     <string name="content_description_settings">Settings</string>
     <string name="content_description_back">Back</string>
     <string name="notification_channel_description">Shows real-time network speed in the status bar</string>
+    <string name="notification_channel_low_traffic_name">Low traffic (silent)</string>
+    <string name="notification_channel_low_traffic_description">Shows real-time speed in the notification drawer during low traffic.</string>
 
     <string name="onboarding_title">Set up Pixel Meter</string>
     <string name="onboarding_step">Step %1$d of %2$d</string>

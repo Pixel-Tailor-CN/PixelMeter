@@ -146,6 +146,9 @@ class NetworkRepository(
     private val _notificationLowTrafficMode = MutableStateFlow(0)
     val notificationLowTrafficMode: StateFlow<Int> = _notificationLowTrafficMode.asStateFlow()
 
+    private val _notificationLowTrafficDebounce = MutableStateFlow(true)
+    val notificationLowTrafficDebounce: StateFlow<Boolean> = _notificationLowTrafficDebounce.asStateFlow()
+
     private val _notificationUseCustomColor = MutableStateFlow(false)
     val notificationUseCustomColor: StateFlow<Boolean> = _notificationUseCustomColor.asStateFlow()
 
@@ -264,7 +267,11 @@ class NetworkRepository(
                 _notificationThreshold.value =
                     prefs[DataStoreRepository.KEY_NOTIFICATION_THRESHOLD] ?: 0L
                 _notificationLowTrafficMode.value =
-                    prefs[DataStoreRepository.KEY_NOTIFICATION_LOW_TRAFFIC_MODE] ?: 0
+                    DataStoreRepository.normalizeNotificationLowTrafficMode(
+                        prefs[DataStoreRepository.KEY_NOTIFICATION_LOW_TRAFFIC_MODE] ?: 0
+                    )
+                _notificationLowTrafficDebounce.value =
+                    prefs[DataStoreRepository.KEY_NOTIFICATION_LOW_TRAFFIC_DEBOUNCE] ?: true
                 _notificationUseCustomColor.value =
                     prefs[DataStoreRepository.KEY_NOTIFICATION_USE_CUSTOM_COLOR] ?: false
                 _notificationColor.value = prefs[DataStoreRepository.KEY_NOTIFICATION_COLOR] ?: 0
@@ -423,6 +430,11 @@ class NetworkRepository(
         scope.launch {
             dataStoreRepository.notificationLowTrafficMode.collect {
                 _notificationLowTrafficMode.value = it
+            }
+        }
+        scope.launch {
+            dataStoreRepository.notificationLowTrafficDebounce.collect {
+                _notificationLowTrafficDebounce.value = it
             }
         }
         scope.launch {
@@ -630,6 +642,10 @@ class NetworkRepository(
 
     fun setNotificationLowTrafficMode(mode: Int) {
         scope.launch { dataStoreRepository.setNotificationLowTrafficMode(mode) }
+    }
+
+    fun setNotificationLowTrafficDebounce(enabled: Boolean) {
+        scope.launch { dataStoreRepository.setNotificationLowTrafficDebounce(enabled) }
     }
 
     fun setNotificationUseCustomColor(useCustom: Boolean) {
